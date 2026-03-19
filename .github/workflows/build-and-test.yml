@@ -1,0 +1,75 @@
+name: Build and Test
+
+on:
+  push:
+    branches: ['main']
+  pull_request:
+    branches: ['main']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v6
+      - name: Use Node.js 20.x
+        uses: actions/setup-node@v6
+        with:
+          node-version: 20.x
+      - run: npm install
+      - run: npm run build
+      - name: Pack tarball
+        run: npm pack
+      - name: Upload tarball artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: tarball
+          path: '*.tgz'
+
+  pr-tarball-comment:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read
+
+    steps:
+      - name: Download tarball artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: tarball
+          path: tarball/
+      - name: Get tarball info
+        id: tarball
+        run: |
+          TARBALL_NAME=$(ls tarball/*.tgz | head -1 | xargs basename)
+          echo "name=$TARBALL_NAME" >> $GITHUB_OUTPUT
+      - name: Comment on PR
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: tarball
+          message: |
+            ## Package Tarball
+
+            A tarball for this PR has been built and is available as a workflow artifact.
+
+            **Artifact:** `${{ steps.tarball.outputs.name }}`
+
+            ### How to install
+
+            1. Go to the [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) and download the `tarball` artifact
+            2. Unzip the downloaded file
+            3. Install with:
+            ```bash
+            npm install /path/to/${{ steps.tarball.outputs.name }}
+            ```
