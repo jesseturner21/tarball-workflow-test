@@ -1,1 +1,4 @@
-module.exports = { hello: () => 'world' };
+module.exports = {
+  hello: () => 'world',
+  greet: (name) => `Hello, ${name}!`,
+};
